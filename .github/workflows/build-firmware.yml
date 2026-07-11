@@ -1,0 +1,30 @@
+name: Build firmware
+
+on:
+  push:
+    branches: [build-led-fix]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4
+          target: esp32h2
+          path: firmware
+          command: |
+            idf.py build &&
+            cd build &&
+            esptool.py --chip esp32h2 merge_bin -o AirCube_firmware_led_fix.bin @flash_args
+
+      - name: Upload merged firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: AirCube_firmware_led_fix
+          path: firmware/build/AirCube_firmware_led_fix.bin
