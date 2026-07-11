@@ -15,11 +15,11 @@ jobs:
       - name: Build with ESP-IDF
         uses: espressif/esp-idf-ci-action@v1
         with:
-          esp_idf_version: v5.4
+          esp_idf_version: v5.5.2
           target: esp32h2
           path: firmware
           command: |
-            idf.py build &&
+            idf.py set-target esp32h2 build &&
             cd build &&
             esptool.py --chip esp32h2 merge_bin -o AirCube_firmware_led_fix.bin @flash_args
 
