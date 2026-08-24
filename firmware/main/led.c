@@ -23,6 +23,10 @@
 #define LED_TASK_PERIOD_MS   20
 #define INTENSITY_RAMP_MS    500    // Time to traverse full 0-100% range
 
+// Frame-write policy (see led_render_frame)
+#define FRAME_SETTLE_MS      500    // Repeat a changed frame for this long
+#define FRAME_REFRESH_MS     1000   // Safety-net rewrite cadence while lit
+
 // Mutex to protect LED color and intensity updates
 static SemaphoreHandle_t led_mutex = NULL;
 
@@ -53,6 +57,29 @@ static void intensity_ramp_tick_locked(void)
 static void led_render_frame(uint32_t color, float intensity)
 {
     uint32_t final_color = apply_color_intensity(color, intensity);
+
+    // Rewriting an unchanged frame 50x/s keeps the WS2812 data line busy at all
+    // times, so a frame corrupted by a coincident radio TX burst (Zigbee + BLE
+    // push every 10 s) briefly latches a random color - visible as a blink even
+    // when the LEDs are set to off. Only write when the frame changes; repeat a
+    // changed frame briefly so a corrupted transition write self-heals; refresh
+    // slowly while lit as a safety net; once settled at off, keep the line idle.
+    static uint32_t  last_color  = 0xFFFFFFFF;  // Sentinel: force the first write
+    static TickType_t last_write  = 0;
+    static TickType_t last_change = 0;
+
+    TickType_t now = xTaskGetTickCount();
+
+    if (final_color != last_color) {
+        last_change = now;
+    } else if ((now - last_change) >= pdMS_TO_TICKS(FRAME_SETTLE_MS) &&
+               (final_color == LED_COLOR_OFF ||
+                (now - last_write) < pdMS_TO_TICKS(FRAME_REFRESH_MS))) {
+        return;
+    }
+
+    last_color = final_color;
+    last_write = now;
 
     for (int i = 0; i < NUM_CONTROLLED_LEDS; i++) {
         led_new_state.leds[i] = final_color;
